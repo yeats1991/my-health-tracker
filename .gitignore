@@ -1,0 +1,36 @@
+# IDE / editor
+.cursor/
+.vs/
+*.user
+*.suo
+
+# .NET build
+api/bin/
+api/obj/
+mvc/bin/
+mvc/obj/
+
+# Local data & secrets (do not commit)
+*.db
+*.db-*
+api/data/*.db
+api/data/*.db-*
+api/Data/*.db
+api/Data/*.db-*
+api/uploads/**
+!api/uploads/.gitkeep
+!api/data/.gitkeep
+!api/Data/.gitkeep
+api/logs/**
+!api/logs/.gitkeep
+mvc/logs/**
+!mvc/logs/.gitkeep
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

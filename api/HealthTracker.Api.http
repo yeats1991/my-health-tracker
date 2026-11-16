@@ -1,0 +1,15 @@
+@HealthTracker.Api_HostAddress = http://localhost:5265
+
+### 儀表板，近三個月
+GET {{HealthTracker.Api_HostAddress}}/api/dashboard?range=3m
+
+### 下一次回診
+GET {{HealthTracker.Api_HostAddress}}/api/appointments/next
+
+### 改下一次回診日
+PUT {{HealthTracker.Api_HostAddress}}/api/appointments/next
+Content-Type: application/json
+
+{
+  "nextVisitDate": "2026-12-18"
+}

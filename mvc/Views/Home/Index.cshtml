@@ -1,0 +1,15 @@
+﻿@{
+    ViewData["Title"] = "HealthTracker MVC";
+}
+
+<div class="text-center" style="max-width: 42rem; margin: 3rem auto; font-family: Segoe UI, sans-serif;">
+    <h1>HealthTracker MVC（BFF）</h1>
+    <p>呼叫鏈：Vue 前端 → 本 MVC → Web API（SQLite）</p>
+    <ul style="text-align: left;">
+        <li>登入：<code>POST /api/auth/login</code>（帳密 demo / demo）取得 JWT</li>
+        <li>後續：請求 Header 帶 <code>Authorization: Bearer {token}</code></li>
+        <li><code>JwtAccountLoggingMiddleware</code> 會把解析出的帳號寫進 log</li>
+        <li>MVC Service 轉呼叫 API 時會原樣轉傳 Token</li>
+    </ul>
+    <p>展示用 Vue 仍保留前端假資料；登入已改打 MVC 取 Token。</p>
+</div>
