@@ -1,7 +1,10 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+// 本機 / 一般 CI：base = '/'
+// GitHub Pages CD：設 VITE_BASE_PATH=/my-health-tracker/
 export default defineConfig({
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [vue()],
   server: {
     host: '127.0.0.1',

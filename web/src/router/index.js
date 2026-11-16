@@ -6,7 +6,8 @@ import LabReportView from '../views/LabReportView.vue'
 import BloodPressureView from '../views/BloodPressureView.vue'
 
 const router = createRouter({
-  history: createWebHistory(),
+  // 搭配 Vite base（GitHub Pages 專案站會是 /my-health-tracker/）
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: '登入' } },
     { path: '/', name: 'dashboard', component: DashboardView, meta: { title: '儀表板' } },

@@ -2,7 +2,7 @@
 
 最後更新：2026-11-16
 
-本文記錄本專案如何接上 GitHub Actions（CI 建置 + 測試，不含 Docker、不含自動部署）。
+本文記錄本專案如何接上 GitHub Actions（CI 建置 + 測試，以及 web → GitHub Pages 的 CD；不含 Docker）。
 
 ---
 
@@ -181,6 +181,112 @@ GitHub 收到 commit
 | Job | `api` / `mvc` / `web` |
 | Step | 每個 job 底下的 `steps:` |
 | 不進版控的本機檔 | `.gitignore` |
+
+### 5.1 YAML 逐段講解（`.github/workflows/ci.yml`）
+
+檔案必須放在 **`.github/workflows/`** 底下，副檔名 `.yml`／`.yaml`，GitHub 才會當成 Workflow。
+
+#### A. 工作流名稱
+
+```yaml
+name: CI
+```
+
+- Actions 列表、PR Checks 上顯示的名字。
+- Branch protection 有時也會看到這個名字；本專案實際勾的是下面各 job 的 `name:`。
+
+#### B. 什麼時候跑（`on`）
+
+```yaml
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+```
+
+| 寫法 | 意思 |
+|------|------|
+| `push` → `main` | 有人把 commit 推進 `main`（例如 Merge PR 後）就跑 |
+| `pull_request` → `main` | 有人開／更新「合進 main」的 PR 就跑 |
+
+所以你走「開分支 → PR → Merge」時：PR 期間會跑一次（或多次），Merge 進 `main` 通常再跑一次。
+
+#### C. 併發控制（`concurrency`）
+
+```yaml
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+```
+
+- 同一條分支若連續 push，**只保留最新一次**，舊的 CI 會被取消。
+- `${{ ... }}` 是 GitHub 的運算式，執行時才代入（workflow 名、分支 ref 等）。
+
+#### D. Jobs：三條平行流水線
+
+```yaml
+jobs:
+  api:    # job id（機器用的鍵）
+    name: Build & Test API   # 人看的名字＝status check 名稱
+    runs-on: ubuntu-latest   # 向 GitHub 租一台暫時的 Ubuntu VM
+    steps: ...
+```
+
+重點：
+
+| 欄位 | 本專案 | 說明 |
+|------|--------|------|
+| job id | `api` / `mvc` / `web` | YAML 裡的鍵；預設也可當 check 名 |
+| `name` | `Build & Test API` 等 | Actions／Branch protection 顯示的名稱 |
+| `runs-on` | `ubuntu-latest` | 在哪種機器跑；跑完 VM 就丟 |
+| 三者關係 | **沒寫 `needs:`** | 三個 job **同時並行**，互不等待 |
+
+任一個 job 失敗 → 整次 Workflow 失敗（PR 不能綠燈過關）。
+
+#### E. Steps：一個 job 裡的步驟
+
+步驟分兩種：
+
+1. **`uses:`** — 用別人寫好的 Action（可重用套件）  
+2. **`run:`** — 在 VM 裡執行 shell 指令（等同你本機打命令）
+
+**API job 逐步：**
+
+| Step | 寫法 | 在做什麼 |
+|------|------|----------|
+| Checkout | `uses: actions/checkout@v4` | 把這個 commit 的程式碼下載到 VM |
+| Setup .NET | `uses: actions/setup-dotnet@v4` + `global-json-file` | 安裝與 `global.json` 相符的 .NET SDK |
+| Restore | `run: dotnet restore`（在 `api/`） | 還原 NuGet 套件 |
+| Build | `run: dotnet build ... Release` | 編譯 API |
+| Test | `run: dotnet test tests/...` | 跑 xUnit；失敗則此 job 變紅 |
+
+`working-directory: api` = 這條命令先 `cd api` 再執行。
+
+**MVC job：** 結構相同，但用 `defaults.run.working-directory: mvc`，後面每個 `run` 都預設在 `mvc/`，所以不必每步重寫。目前只有 build、沒有 test。
+
+**Web job：**
+
+| Step | 命令 | 說明 |
+|------|------|------|
+| Setup Node | `node-version: "20"` + npm cache | 裝 Node，並快取依 `package-lock.json` |
+| Install | `npm ci` | 依 lockfile **乾淨安裝**（CI 比 `npm install` 更合適） |
+| Test | `npm test` | 跑 Vitest |
+| Build | `npm run build` | `vite build` 產出 `dist/`（只在 VM 裡，未部署） |
+
+#### F. 對照心智模型
+
+```text
+ci.yml
+├── name / on / concurrency     ← 何時跑、叫什麼、怎麼排隊
+└── jobs
+    ├── api   (一台 VM)  steps: checkout → setup → restore → build → test
+    ├── mvc   (一台 VM)  steps: checkout → setup → restore → build
+    └── web   (一台 VM)  steps: checkout → setup → npm ci → test → build
+```
+
+改 pipeline = 改這個 YAML → commit → push／PR → Actions 用新定義重跑。  
+**不必在 GitHub 網頁上另建 pipeline**；檔案進 repo 即生效。
 
 ---
 
@@ -450,17 +556,88 @@ git branch -d docs/update-ci-guide
 
 ---
 
-## 8. 之後可以加什麼（尚未實作）
+## 8. CD：web → GitHub Pages
 
-依優先順序建議：
+### 8.1 CI 與 CD 差在哪？
 
-1. **CD 部署**：例如 `web` 部署到 GitHub Pages（届時再用權限／Secrets；Docker 可再議）
-2. **正式密鑰**：JWT `SigningKey` 改由環境變數／Secrets 注入，不要寫死在 repo
-3. **更多測試**：API Service、MVC、前端畫面互動等
+| | CI（已有） | CD（本節） |
+|--|------------|------------|
+| 檔案 | `.github/workflows/ci.yml` | `.github/workflows/cd-pages.yml` |
+| 何時 | push／PR 到 main | **目前僅** `workflow_dispatch`（手動）。Pages 付費／開通後可再加 `push: main` |
+| 做什麼 | 驗證 api／mvc／web 能建置、測試 | 把 `web/dist` **發佈成可開的網站** |
+| 結果 | Actions 綠勾 | https://yeats1991.github.io/my-health-tracker/（需已開 Pages） |
+
+```text
+開 PR → CI 守門（build + test）
+Merge 進 main
+    ↓
+CI 再跑一次（驗證 main）
+CD Pages：現階段不自動跑（避免未開 Pages 就紅燈）
+之後開通 Pages → 可改回 push main 自動部署，或在 Actions 手動 Run workflow
+```
+
+### 8.2 已改的程式／設定
+
+| 項目 | 說明 |
+|------|------|
+| `web/vite.config.js` | `base: process.env.VITE_BASE_PATH \|\| '/'`；CD 時設成 `/my-health-tracker/` |
+| `web/src/router/index.js` | `createWebHistory(import.meta.env.BASE_URL)`，子路徑路由才正確 |
+| `.github/workflows/cd-pages.yml` | build（含 test）→ 複製 `404.html` → `upload-pages-artifact` → `deploy-pages` |
+
+`404.html` 與 `index.html` 相同：GitHub Pages 沒有 SPA fallback，重整 `/reports` 等路徑時靠這個讓 Vue Router 接手。
+
+### 8.3 GitHub Pages 設定（目前先不做）
+
+Private + 免費方案通常要付費／Pro 才能用 Pages，**這階段先跳過**。  
+程式與 `cd-pages.yml` 可以先合進 repo；等之後要上線再：
+
+1. 開通 Pages（Pro 或改 Public）  
+2. Settings → Pages → Source = **GitHub Actions**  
+3. 把 `cd-pages.yml` 的 `on:` 加回 `push: branches: [main]`（或維持手動 Run workflow）
+
+### 8.4 部署後網址與限制（開通後才適用）
+
+- 網站：https://yeats1991.github.io/my-health-tracker/  
+- **只部署前端靜態檔**；本機 MVC／API（5280／5265）**不會**一起上雲。  
+- 登入／打 `/mvc` 在 Pages 上通常會失敗（沒有後端）——練 CD 時畫面能開即算成功。
+
+### 8.5 現在怎麼把 CD 相關改動收進 main？
+
+走一般 PR 即可（見 7.4）。Merge 後：
+
+- **CI** 會照常跑  
+- **CD Pages** 不會因 push 自動跑（目前只有手動），因此**不會**因為沒開 Pages 而紅燈  
+
+之後若要試部署：Actions → **CD Pages** → **Run workflow**（仍需已開通 Pages）。
+
+### 8.6 YAML 重點（對照學習）
+
+```yaml
+permissions:
+  pages: write      # 允許寫入 Pages
+  id-token: write   # deploy-pages 需要的 OIDC
+
+on:
+  workflow_dispatch:   # 目前僅手動；開通 Pages 後可加 push: main
+
+env:
+  VITE_BASE_PATH: /my-health-tracker/   # 專案站子路徑
+```
+
+與 CI 分開檔案，是為了讓「驗證」和「上線」職責清楚。
 
 ---
 
-## 9. 常見問題
+## 9. 之後可以加什麼（尚未實作）
+
+1. **正式密鑰**：JWT `SigningKey` 改由環境變數／Secrets 注入  
+2. **更多測試**：API Service、MVC、前端畫面  
+3. **後端部署**：API／MVC 上雲（届時再談主機或 Docker）  
+4. **CD 也等 CI**：用 `workflow_run` 或同一 workflow 的 `needs:`，只有 CI 全綠才部署  
+
+---
+
+## 10. 常見問題
 
 **Q: Actions 分頁是空的？**  
 A: 確認已 push 含 `.github/workflows/ci.yml` 的 commit，且分支名是 `main` 或 `master`。
@@ -471,5 +648,11 @@ A: 確認 `web/package-lock.json` 有進版控（應該要有）。
 **Q: .NET job 失敗在 SDK 版本？**  
 A: 對齊根目錄 `global.json`；CI 使用 `global-json-file: global.json`。
 
-**Q: 為什麼不做部署？**  
-A: 目前目標是先學會「push 後自動建置」；部署需要目標主機／平台與密鑰，可下一步再加。
+**Q: CD Pages 失敗／看不到網站？**  
+A: 先確認 Settings → Pages → Source = GitHub Actions；Private 免費帳可能需改 Public 或升級 Pro。
+
+**Q: Pages 網站開了但路由重整 404？**  
+A: 確認 CD 有執行 `cp dist/index.html dist/404.html`，且 `VITE_BASE_PATH`、router `BASE_URL` 已設定。
+
+**Q: Pages 上登入失敗？**  
+A: 預期行為——目前只部署 web，沒有部署 MVC／API。

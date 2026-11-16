@@ -1,0 +1,70 @@
+# CD：把 web 靜態站部署到 GitHub Pages（不含 Docker）
+# 目前先只保留手動觸發：Private Pages 需付費／Pro 時再開自動部署。
+# 之後若已啟用 Pages，可再加回：
+#   push:
+#     branches: [main]
+name: CD Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一時間只跑一組 Pages 部署；不取消進行中的，避免部到一半被砍
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Web for Pages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+        env:
+          # 專案站網址：https://yeats1991.github.io/my-health-tracker/
+          VITE_BASE_PATH: /my-health-tracker/
+
+      # history 模式在 Pages 重整子路徑會 404；用 404.html = index.html 讓 Vue Router 接手
+      - name: SPA fallback
+        run: cp dist/index.html dist/404.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
