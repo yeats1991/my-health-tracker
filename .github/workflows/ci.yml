@@ -1,4 +1,4 @@
-# HealthTracker CI：push / PR 後自動建置 api、mvc、web（不含 Docker、不含部署）
+# HealthTracker CI：push / PR 後自動建置 + 測試（不含 Docker、不含部署）
 name: CI
 
 on:
@@ -14,11 +14,8 @@ concurrency:
 
 jobs:
   api:
-    name: Build API
+    name: Build & Test API
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,11 +25,16 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Restore
+      - name: Restore API
+        working-directory: api
         run: dotnet restore
 
-      - name: Build
+      - name: Build API
+        working-directory: api
         run: dotnet build --no-restore --configuration Release
+
+      - name: Test API
+        run: dotnet test tests/HealthTracker.Api.Tests/HealthTracker.Api.Tests.csproj --configuration Release --verbosity normal
 
   mvc:
     name: Build MVC
@@ -56,7 +58,7 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
   web:
-    name: Build Web
+    name: Build & Test Web
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -74,6 +76,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build
