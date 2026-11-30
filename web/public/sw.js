@@ -1,13 +1,20 @@
-const CACHE = 'health-tracker-v1'
+const CACHE = 'health-tracker-v2'
+
+// registration.scope 在專案站會是 .../my-health-tracker/，本機 root 部署則是 /
+const SCOPE = self.registration.scope
+
+function scoped(path) {
+  return new URL(path.replace(/^\//, ''), SCOPE).href
+}
 
 const PRECACHE_URLS = [
-  '/index.html',
-  '/favicon.svg',
-  '/pwa-192.png',
-  '/pwa-512.png',
-  '/pwa-maskable-512.png',
-  '/manifest.webmanifest'
-]
+  'index.html',
+  'favicon.svg',
+  'pwa-192.png',
+  'pwa-512.png',
+  'pwa-maskable-512.png',
+  'manifest.webmanifest'
+].map(scoped)
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -33,14 +40,14 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
-  if (url.pathname === '/sw.js' || url.pathname.startsWith('/mvc')) return
+  if (url.pathname.endsWith('/sw.js') || url.pathname.includes('/mvc')) return
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, '/index.html'))
+    event.respondWith(networkFirst(request, scoped('index.html')))
     return
   }
 
-  if (url.pathname.startsWith('/assets/')) {
+  if (url.pathname.includes('/assets/')) {
     event.respondWith(cacheFirst(request))
     return
   }

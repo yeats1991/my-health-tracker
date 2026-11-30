@@ -563,8 +563,8 @@ git branch -d docs/update-ci-guide
 | | CI（已有） | CD（本節） |
 |--|------------|------------|
 | 檔案 | `.github/workflows/ci.yml` | `.github/workflows/cd-pages.yml` |
-| 何時 | push／PR 到 main | **目前僅** `workflow_dispatch`（手動）。Pages 付費／開通後可再加 `push: main` |
-| 做什麼 | 驗證 api／mvc／web 能建置、測試 | 把 `web/dist` **發佈成可開的網站** |
+| 何時 | push／PR 到 main | push 到 `main`，或手動 `workflow_dispatch` |
+| 做什麼 | 驗證 api／mvc／web 能建置、測試 | 把 `web/dist` **發佈成可開的靜態展示站** |
 | 結果 | Actions 綠勾 | https://yeats1991.github.io/my-health-tracker/（需已開 Pages） |
 
 ```text
@@ -572,8 +572,7 @@ git branch -d docs/update-ci-guide
 Merge 進 main
     ↓
 CI 再跑一次（驗證 main）
-CD Pages：現階段不自動跑（避免未開 Pages 就紅燈）
-之後開通 Pages → 可改回 push main 自動部署，或在 Actions 手動 Run workflow
+CD Pages：靜態展示（demoData + 假登入）自動部署
 ```
 
 ### 8.2 已改的程式／設定
@@ -582,33 +581,33 @@ CD Pages：現階段不自動跑（避免未開 Pages 就紅燈）
 |------|------|
 | `web/vite.config.js` | `base: process.env.VITE_BASE_PATH \|\| '/'`；CD 時設成 `/my-health-tracker/` |
 | `web/src/router/index.js` | `createWebHistory(import.meta.env.BASE_URL)`，子路徑路由才正確 |
-| `.github/workflows/cd-pages.yml` | build（含 test）→ 複製 `404.html` → `upload-pages-artifact` → `deploy-pages` |
+| `web/src/api/mvcClient.js` | `VITE_STATIC_DEMO=true` 時 `demo`/`demo` 假登入，不打 MVC |
+| `web/public/sw.js`／`main.js` | Service Worker 依 `BASE_URL`／`registration.scope` |
+| `.github/workflows/cd-pages.yml` | build（含 `VITE_STATIC_DEMO`）→ `404.html` → deploy |
 
 `404.html` 與 `index.html` 相同：GitHub Pages 沒有 SPA fallback，重整 `/reports` 等路徑時靠這個讓 Vue Router 接手。
 
-### 8.3 GitHub Pages 設定（目前先不做）
+### 8.3 GitHub Pages 設定（開通一次）
 
-Private + 免費方案通常要付費／Pro 才能用 Pages，**這階段先跳過**。  
-程式與 `cd-pages.yml` 可以先合進 repo；等之後要上線再：
+個人 Free 需 **Public** 倉庫（Private 要 Pro／付費）：
 
-1. 開通 Pages（Pro 或改 Public）  
+1. 倉庫設為 Public（或升級 Pro）  
 2. Settings → Pages → Source = **GitHub Actions**  
-3. 把 `cd-pages.yml` 的 `on:` 加回 `push: branches: [main]`（或維持手動 Run workflow）
+3. 之後 `main` push 會自動跑 **CD Pages**（也可在 Actions 手動 Run）
 
-### 8.4 部署後網址與限制（開通後才適用）
+### 8.4 部署後網址與限制
 
 - 網站：https://yeats1991.github.io/my-health-tracker/  
-- **只部署前端靜態檔**；本機 MVC／API（5280／5265）**不會**一起上雲。  
-- 登入／打 `/mvc` 在 Pages 上通常會失敗（沒有後端）——練 CD 時畫面能開即算成功。
+- **只部署前端靜態檔**；MVC／API／SQLite **不會**上雲。  
+- 登入：`demo` / `demo`（假 token）；畫面資料來自 `demoData`，重整會還原。  
+- 上傳圖片／真 API 呼叫在 Pages 上不可用。
 
 ### 8.5 現在怎麼把 CD 相關改動收進 main？
 
 走一般 PR 即可（見 7.4）。Merge 後：
 
 - **CI** 會照常跑  
-- **CD Pages** 不會因 push 自動跑（目前只有手動），因此**不會**因為沒開 Pages 而紅燈  
-
-之後若要試部署：Actions → **CD Pages** → **Run workflow**（仍需已開通 Pages）。
+- **CD Pages** 會在 `main` push 後自動部署（需已開通 Pages）
 
 ### 8.6 YAML 重點（對照學習）
 
@@ -618,10 +617,13 @@ permissions:
   id-token: write   # deploy-pages 需要的 OIDC
 
 on:
-  workflow_dispatch:   # 目前僅手動；開通 Pages 後可加 push: main
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-env:
-  VITE_BASE_PATH: /my-health-tracker/   # 專案站子路徑
+# Build step env:
+#   VITE_BASE_PATH: /my-health-tracker/
+#   VITE_STATIC_DEMO: "true"
 ```
 
 與 CI 分開檔案，是為了讓「驗證」和「上線」職責清楚。
@@ -655,4 +657,4 @@ A: 先確認 Settings → Pages → Source = GitHub Actions；Private 免費帳�
 A: 確認 CD 有執行 `cp dist/index.html dist/404.html`，且 `VITE_BASE_PATH`、router `BASE_URL` 已設定。
 
 **Q: Pages 上登入失敗？**  
-A: 預期行為——目前只部署 web，沒有部署 MVC／API。
+A: 確認 CD 建置有設 `VITE_STATIC_DEMO=true`；帳密須為 `demo` / `demo`。本機開發未設此變數時仍走 MVC。

@@ -1,11 +1,10 @@
-# CD：把 web 靜態站部署到 GitHub Pages（不含 Docker）
-# 目前先只保留手動觸發：Private Pages 需付費／Pro 時再開自動部署。
-# 之後若已啟用 Pages，可再加回：
-#   push:
-#     branches: [main]
+# CD：把 web 靜態站部署到 GitHub Pages（假資料展示，不含 MVC／API／Docker）
+# 公開倉庫 + Free：Settings → Pages → Source = GitHub Actions
 name: CD Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -47,6 +46,8 @@ jobs:
         env:
           # 專案站網址：https://yeats1991.github.io/my-health-tracker/
           VITE_BASE_PATH: /my-health-tracker/
+          # 靜態展示：demo/demo 假登入 + demoData，不呼叫 MVC
+          VITE_STATIC_DEMO: "true"
 
       # history 模式在 Pages 重整子路徑會 404；用 404.html = index.html 讓 Vue Router 接手
       - name: SPA fallback

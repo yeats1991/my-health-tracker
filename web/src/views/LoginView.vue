@@ -1,19 +1,20 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { loginViaMvc } from '../api/mvcClient'
+import { isStaticDemo, loginViaMvc } from '../api/mvcClient'
 
 const router = useRouter()
 const account = ref('demo')
 const password = ref('demo')
 const error = ref('')
 const loading = ref(false)
+const staticDemo = isStaticDemo()
 
 async function submit() {
   error.value = ''
   loading.value = true
   try {
-    // 正式鏈：前端 → MVC 取 JWT。儀表板資料仍用前端假資料。
+    // 本機：前端 → MVC 取 JWT。Pages 靜態展示：假登入 + demoData。
     await loginViaMvc(account.value, password.value)
     router.push({ name: 'dashboard' })
   } catch (err) {
@@ -41,7 +42,13 @@ async function submit() {
       <p v-if="error" class="form-error">{{ error }}</p>
       <button type="submit" :disabled="loading">{{ loading ? '登入中…' : '進入儀表板' }}</button>
       <p class="hint">
-        帳號與密碼都是 demo。登入會呼叫 MVC 取得 JWT；畫面資料目前仍用前端假資料。
+        帳號與密碼都是 demo。
+        <template v-if="staticDemo">
+          此為 GitHub Pages 靜態展示：登入不連後端，畫面資料來自前端假資料。
+        </template>
+        <template v-else>
+          登入會呼叫 MVC 取得 JWT；畫面資料目前仍用前端假資料。
+        </template>
       </p>
     </form>
   </div>
